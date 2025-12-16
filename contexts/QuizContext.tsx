@@ -39,16 +39,16 @@ export function QuizProvider({ children }: { children: React.ReactNode }) {
   const startQuiz = async (level: QuizLevel) => {
     setIsLoading(true);
     try {
-      const { data: questionsData, error } = await supabase
+      const { data: allQuestions, error } = await supabase
         .from('questions')
         .select('*')
-        .eq('level', level)
-        .limit(5);
+        .eq('level', level);
 
       if (error) throw error;
 
-      if (questionsData) {
-        setQuestions(questionsData);
+      if (allQuestions && allQuestions.length > 0) {
+        const shuffled = allQuestions.sort(() => Math.random() - 0.5).slice(0, 5);
+        setQuestions(shuffled);
         setCurrentLevel(level);
         setCurrentQuestionIndex(0);
         setScore(0);
