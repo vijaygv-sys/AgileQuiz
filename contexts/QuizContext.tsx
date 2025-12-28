@@ -39,6 +39,8 @@ export function QuizProvider({ children }: { children: React.ReactNode }) {
   const startQuiz = async (level: QuizLevel) => {
     setIsLoading(true);
     try {
+      const userId = await getUserId();
+
       const { data: allQuestions, error } = await supabase
         .from('questions')
         .select('*')
@@ -47,14 +49,35 @@ export function QuizProvider({ children }: { children: React.ReactNode }) {
       if (error) throw error;
 
       if (allQuestions && allQuestions.length > 0) {
-        const shuffled = allQuestions.sort(() => Math.random() - 0.5).slice(0, 5);
-        setQuestions(shuffled);
+        const { data: previousSessions } = await supabase
+          .from('quiz_sessions')
+          .select('answered_question_ids')
+          .eq('user_id', userId)
+          .eq('level', level);
+
+        const answeredIds = new Set<string>();
+        if (previousSessions) {
+          previousSessions.forEach((session: any) => {
+            if (session.answered_question_ids && Array.isArray(session.answered_question_ids)) {
+              session.answered_question_ids.forEach((id: string) => answeredIds.add(id));
+            }
+          });
+        }
+
+        const newQuestions = allQuestions.filter((q) => !answeredIds.has(q.id));
+
+        const selectedQuestions = newQuestions.length > 0
+          ? newQuestions.sort(() => Math.random() - 0.5).slice(0, 5)
+          : allQuestions.sort(() => Math.random() - 0.5).slice(0, 5);
+
+        setQuestions(selectedQuestions);
         setCurrentLevel(level);
         setCurrentQuestionIndex(0);
         setScore(0);
         setUserAnswers([]);
 
-        const userId = await getUserId();
+        const questionIds = selectedQuestions.map((q) => q.id);
+
         const { data: session, error: sessionError } = await supabase
           .from('quiz_sessions')
           .insert({
@@ -62,6 +85,7 @@ export function QuizProvider({ children }: { children: React.ReactNode }) {
             level,
             score: 0,
             total_questions: 5,
+            answered_question_ids: questionIds,
           })
           .select()
           .single();
